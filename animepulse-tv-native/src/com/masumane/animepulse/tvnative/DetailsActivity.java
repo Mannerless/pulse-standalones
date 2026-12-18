@@ -289,7 +289,7 @@ public class DetailsActivity extends Activity {
         episodeRow.removeAllViews();
         List<Integer> list = new ArrayList<Integer>();
         if (episodeCount > 0) {
-            int max = Math.min(episodeCount, 48);
+            int max = Math.min(episodeCount, 500);
             for (int i = 1; i <= max; i++) list.add(i);
         } else {
             list.addAll(cachedEps);

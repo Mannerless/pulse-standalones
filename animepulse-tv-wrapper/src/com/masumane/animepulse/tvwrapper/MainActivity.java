@@ -10,6 +10,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -121,6 +122,7 @@ public class MainActivity extends Activity {
                 webView.setVisibility(View.GONE);
                 videoContainer.setVisibility(View.VISIBLE);
                 videoContainer.addView(view, matchParent());
+                view.setLayoutParams(matchParent());
                 hideSystemUi();
             }
 
@@ -248,11 +250,22 @@ public class MainActivity extends Activity {
             exitCustomView();
             return;
         }
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView == null) {
+            super.onBackPressed();
             return;
         }
-        super.onBackPressed();
+        webView.evaluateJavascript(
+                "(function(){try{return !!(window.__animePulseHandleBack&&window.__animePulseHandleBack());}catch(e){return false;}})();",
+                new ValueCallback<String>() {
+                    public void onReceiveValue(String value) {
+                        if ("true".equals(value) || "\"true\"".equals(value)) return;
+                        if (webView != null && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        MainActivity.super.onBackPressed();
+                    }
+                });
     }
 
     @Override

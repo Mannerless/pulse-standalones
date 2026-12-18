@@ -106,6 +106,7 @@
   const playerStreamTitle = document.getElementById('player-stream-title');
   const btnPlayerClose = document.getElementById('btn-player-close');
   const btnPlayerExternal = document.getElementById('btn-player-external');
+  const btnPlayerFullscreen = document.getElementById('btn-player-fullscreen');
   const btnPlayerPrevEp = document.getElementById('btn-player-prev-ep');
   const btnPlayerNextEp = document.getElementById('btn-player-next-ep');
   const playerServerChips = document.getElementById('player-server-chips');
@@ -269,17 +270,66 @@
     slot.appendChild(b);
   }
 
+  function fullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function fullscreenErrorText(err) {
+    const raw = (err && (err.message || err.name)) || 'Fullscreen is not available';
+    return String(raw).replace(/\s+/g, ' ').trim() || 'Fullscreen is not available';
+  }
+
+  async function requestElementFullscreen(el) {
+    if (!el) throw new Error('Nothing to fullscreen');
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitEnterFullscreen;
+    if (!req) throw new Error('Fullscreen is not supported in this browser');
+    const ret = req.call(el);
+    if (ret && typeof ret.then === 'function') await ret;
+  }
+
+  async function exitDocumentFullscreen() {
+    if (!fullscreenActive()) return;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!exit) return;
+    const ret = exit.call(document);
+    if (ret && typeof ret.then === 'function') await ret;
+  }
+
+  async function toggleElementFullscreen(el) {
+    try {
+      if (fullscreenActive()) {
+        await exitDocumentFullscreen();
+        return true;
+      }
+      await requestElementFullscreen(el);
+      return true;
+    } catch (err) {
+      showToast('Fullscreen failed: ' + fullscreenErrorText(err));
+      return false;
+    }
+  }
+
   // In-app player for files listed in the Downloads view (streams from /api/files/stream, supports seeking and .vtt subtitles).
   function openPlayer(cat, en, siblings, onState) {
     const old = document.getElementById('dl-player'); if (old) old.remove();
     const overlay = mk('div', 'dl-player'); overlay.id = 'dl-player';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Downloads player');
     const box = mk('div', 'dl-player-box');
     const bar = mk('div', 'dl-player-bar');
     bar.appendChild(mk('span', 'dl-player-title', en.name));
-    const closeBtn = mk('button', 'dl-player-close', '✕ Close'); closeBtn.type = 'button'; bar.appendChild(closeBtn);
+    const fsBtn = mk('button', 'dl-player-fs', '⛶ Fullscreen'); fsBtn.type = 'button'; fsBtn.title = 'Fullscreen (F)';
+    const closeBtn = mk('button', 'dl-player-close', '✕ Close'); closeBtn.type = 'button';
+    bar.appendChild(fsBtn);
+    bar.appendChild(closeBtn);
     const media = document.createElement(en.kind === 'audio' ? 'audio' : 'video');
     media.controls = true; media.autoplay = true; media.className = 'dl-player-media';
     media.muted = false; media.volume = 1.0;
+    if (en.kind === 'video') {
+      media.setAttribute('playsinline', '');
+      media.setAttribute('webkit-playsinline', '');
+    }
     const url = (p) => `/api/files/stream?cat=${encodeURIComponent(cat.id)}&path=${encodeURIComponent(p)}`;
     media.src = url(en.path);
     const stem = (n) => n.replace(/\.[^.]+$/, '').toLowerCase();
@@ -301,12 +351,65 @@
     }
     const msg = mk('div', 'dl-note dl-err'); msg.style.display = 'none';
     media.addEventListener('error', () => { msg.style.display = 'block'; msg.textContent = 'This browser could not play this file (format not supported).'; });
-    const onKey = (ev) => { if (ev.key === 'Escape') closeAll(); };
-    const closeAll = () => { try { send(); media.pause(); media.removeAttribute('src'); media.load(); } catch (_) {} overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const syncFsUi = () => {
+      const on = fullscreenActive();
+      overlay.classList.toggle('is-fs', on);
+      fsBtn.textContent = on ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+    };
+    const toggleFs = async () => {
+      try {
+        if (fullscreenActive()) {
+          await exitDocumentFullscreen();
+        } else if (en.kind === 'video') {
+          // Prefer the video element so Android / Fire TV WebView fires onShowCustomView.
+          try {
+            await requestElementFullscreen(media);
+          } catch (_) {
+            await requestElementFullscreen(overlay);
+          }
+        } else {
+          await requestElementFullscreen(overlay);
+        }
+      } catch (err) {
+        showToast('Fullscreen failed: ' + fullscreenErrorText(err));
+      }
+      syncFsUi();
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (fullscreenActive()) {
+          exitDocumentFullscreen().catch((err) => showToast('Fullscreen failed: ' + fullscreenErrorText(err)));
+          return;
+        }
+        closeAll();
+        return;
+      }
+      if ((ev.key === 'f' || ev.key === 'F') && ev.target?.tagName !== 'INPUT' && ev.target?.tagName !== 'TEXTAREA') {
+        ev.preventDefault();
+        toggleFs();
+      }
+    };
+    const onFsChange = () => syncFsUi();
+    const closeAll = () => {
+      try { send(); media.pause(); media.removeAttribute('src'); media.load(); } catch (_) {}
+      if (fullscreenActive()) exitDocumentFullscreen().catch(() => {});
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+    fsBtn.addEventListener('click', (ev) => { ev.stopPropagation(); toggleFs(); });
     closeBtn.addEventListener('click', closeAll);
     overlay.addEventListener('click', (ev) => { if (ev.target === overlay) closeAll(); });
     document.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
     box.appendChild(bar); box.appendChild(media); box.appendChild(msg); overlay.appendChild(box); document.body.appendChild(overlay);
+    fsBtn.focus();
+    overlay._closePlayer = closeAll;
+    overlay._toggleFullscreen = toggleFs;
+    overlay._exitFullscreen = () => exitDocumentFullscreen();
   }
 
   function fillFolder(body, cat, rel) {
@@ -2064,12 +2167,14 @@
       }
     } else {
       if (selectedCoverageMode === 'full') {
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen().catch(() => {});
-          showToast('Entered Fullscreen Theater Mode');
+        if (!fullscreenActive()) {
+          toggleElementFullscreen(document.documentElement).then((ok) => {
+            if (ok) showToast('Entered Fullscreen Theater Mode');
+          });
         } else {
-          document.exitFullscreen().catch(() => {});
-          showToast('Exited Fullscreen');
+          exitDocumentFullscreen().then(() => showToast('Exited Fullscreen')).catch((err) => {
+            showToast('Fullscreen failed: ' + fullscreenErrorText(err));
+          });
         }
       } else {
         showToast('Partial layout applied to current viewport');
@@ -2177,12 +2282,10 @@
         }
       }
       if ((e.key === 'f' || e.key === 'F') && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-        if (nativePlayer && playerTheaterBox?.style.display !== 'none') {
-          if (!document.fullscreenElement) {
-            playerTheaterBox.requestFullscreen?.().catch(() => {});
-          } else {
-            document.exitFullscreen?.().catch(() => {});
-          }
+        if (document.getElementById('dl-player')) return;
+        if (playerTheaterBox?.style.display !== 'none') {
+          const target = (nativePlayer && nativePlayer.style.display !== 'none') ? nativePlayer : playerTheaterBox;
+          toggleElementFullscreen(target);
         }
       }
     });
@@ -2312,6 +2415,13 @@
           window.open(activeStreamUrl, '_blank');
           showToast('Opened stream in external popout');
         }
+      });
+    }
+
+    if (btnPlayerFullscreen) {
+      btnPlayerFullscreen.addEventListener('click', () => {
+        const target = (nativePlayer && nativePlayer.style.display !== 'none') ? nativePlayer : playerTheaterBox;
+        toggleElementFullscreen(target);
       });
     }
 
@@ -2626,6 +2736,42 @@
         }
       }
     });
+
+    // Fire TV / wrapper Back: close fullscreen and overlays before history or exit.
+    window.__animePulseHandleBack = function () {
+      const dl = document.getElementById('dl-player');
+      if (fullscreenActive()) {
+        exitDocumentFullscreen().catch((err) => showToast('Fullscreen failed: ' + fullscreenErrorText(err)));
+        return true;
+      }
+      if (dl) {
+        if (typeof dl._closePlayer === 'function') dl._closePlayer();
+        else dl.remove();
+        return true;
+      }
+      const viewers = document.getElementById('viewers-panel');
+      if (viewers && !viewers.hidden) {
+        viewers.hidden = true;
+        return true;
+      }
+      if (displayModal && displayModal.style.display === 'flex') {
+        closeDisplayModal();
+        return true;
+      }
+      if (playerTheaterBox && playerTheaterBox.style.display !== 'none' && detailModal && detailModal.style.display === 'flex') {
+        if (btnPlayerClose) btnPlayerClose.click();
+        return true;
+      }
+      if (detailModal && detailModal.style.display === 'flex') {
+        closeModal();
+        return true;
+      }
+      if (liveModal && liveModal.style.display === 'flex') {
+        closeLiveModal();
+        return true;
+      }
+      return false;
+    };
   }
 
   function init() {

@@ -15,6 +15,7 @@
 
   function build() {
     btn = document.createElement('button');
+    btn.id = 'owner-console-btn';
     btn.textContent = '🖥 Console'; btn.type = 'button';
     btn.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;background:#15161e;color:#f0f2f5;border:1px solid #272938;border-radius:8px;padding:7px 11px;font:12px system-ui;cursor:pointer;opacity:.85';
     wrap = document.createElement('div');

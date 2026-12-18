@@ -66,7 +66,8 @@ html.tv-mode .search-icon {
 html.tv-mode #btn-share-link,
 html.tv-mode #btn-media-dl,
 html.tv-mode #btn-display-pin,
-html.tv-mode #btn-close-window {
+html.tv-mode #btn-close-window,
+html.tv-mode #owner-console-btn {
   display: none !important;
 }
 
@@ -328,4 +329,97 @@ html.tv-mode .anime-grid {
 
 html.tv-mode .viewers-panel-card {
   font-size: 18px;
+}
+
+/* Theater / details modal: drop the 820px desktop cap so 10-foot playback can fill the TV. */
+html.tv-mode .modal-backdrop {
+  padding: 2vh 2vw;
+}
+
+html.tv-mode .modal-card {
+  max-width: min(1600px, 96vw) !important;
+  width: 96vw;
+  max-height: 96vh;
+}
+
+html.tv-mode .player-theater-box {
+  width: 100%;
+}
+
+html.tv-mode .player-frame-wrapper {
+  min-height: 52vh;
+}
+
+html.tv-mode .btn-player-action,
+html.tv-mode .dl-player-fs,
+html.tv-mode .dl-player-close,
+html.tv-mode .pager-btn {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 15px;
+}
+
+html.tv-mode .feed-pager {
+  margin: 12px 0 20px;
+}
+
+html.tv-mode .dl-player-bar {
+  padding: 12px 18px;
+}
+
+html.tv-mode .toast {
+  font-size: 16px;
+  bottom: 4vh;
+}
+
+/* 720p / short Fire TV viewports: keep chrome and the first cover row on screen. */
+@media (max-height: 800px) {
+  html.tv-mode body {
+    padding: 1vh 4vw 3vh;
+  }
+
+  html.tv-mode .hero-spotlight {
+    height: 18vh;
+    min-height: 108px;
+    max-height: 150px;
+  }
+
+  html.tv-mode .navbar,
+  html.tv-mode .category-tabs,
+  html.tv-mode .genre-bar {
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+  }
+
+  html.tv-mode .anime-grid,
+  html.tv-mode .results-grid,
+  html.tv-mode #results-grid,
+  html.tv-mode .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important;
+    gap: 10px !important;
+  }
+}
+
+@media (max-width: 1400px) {
+  html.tv-mode .anime-grid,
+  html.tv-mode .results-grid,
+  html.tv-mode #results-grid,
+  html.tv-mode .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important;
+  }
+
+  html.tv-mode .category-tabs {
+    gap: 6px !important;
+  }
+
+  html.tv-mode .tab-btn {
+    padding: 0 10px !important;
+    font-size: 13px !important;
+    min-height: 42px;
+  }
+}
+
+html.tv-mode .dl-player-bar {
+  padding-right: 18px;
+  padding-left: 18px;
 }

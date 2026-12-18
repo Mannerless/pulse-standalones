@@ -17,11 +17,14 @@
     'select:not([disabled])',
     'textarea:not([disabled])',
     'video',
+    'summary',            // Downloads view: category rows are <details><summary>; the D-pad must be able to land on them
     '.tab-btn',
     '.anime-card',
     '.history-card',
     '.counterpart-item',
     '.live-card',
+    '.dl-playable',
+    '.pager-btn',
     '[tabindex]:not([tabindex="-1"])',
   ].join(',');
 
@@ -100,13 +103,20 @@
   }
 
   function playerOpen() {
+    const dl = document.getElementById('dl-player');
+    if (dl) return true;
     return !!(document.querySelector('video') && document.querySelector('video').offsetParent !== null
-      && (document.querySelector('.player-overlay, #player-overlay, .video-overlay, .modal-card video')));
+      && (document.querySelector('.player-overlay, #player-overlay, .video-overlay, .modal-card video, #dl-player video, #native-player')));
   }
 
   function overlayOpen() {
     const vp = document.getElementById('viewers-panel');
-    return playerOpen() || (vp && !vp.hidden);
+    const modal = document.getElementById('detail-modal');
+    const live = document.getElementById('live-modal');
+    return playerOpen()
+      || (vp && !vp.hidden)
+      || (modal && modal.style.display === 'flex')
+      || (live && live.style.display === 'flex');
   }
 
   document.addEventListener('keydown', (e) => {
@@ -121,7 +131,14 @@
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
     if (typing && (dir === 'left' || dir === 'right' || isActivate)) return;
-    if (overlayOpen() && (tag === 'VIDEO' || (document.getElementById('viewers-panel') && !document.getElementById('viewers-panel').hidden))) return;
+    if (key === 'Escape' || e.keyCode === 4 || key === 'GoBack' || key === 'BrowserBack') {
+      if (typeof window.__animePulseHandleBack === 'function' && window.__animePulseHandleBack()) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (tag === 'VIDEO') return;
+    if (overlayOpen() && document.getElementById('viewers-panel') && !document.getElementById('viewers-panel').hidden && tag !== 'BUTTON') return;
 
     if (dir) {
       if (move(dir)) e.preventDefault();
