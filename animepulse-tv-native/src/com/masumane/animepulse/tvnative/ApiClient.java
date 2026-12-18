@@ -33,17 +33,46 @@ public class ApiClient {
         return getJson("/api/health");
     }
 
+    public static final class FeedPage {
+        public final List<Show> media;
+        public final int currentPage;
+        public final int lastPage;
+        public final boolean hasNextPage;
+
+        FeedPage(List<Show> media, int currentPage, int lastPage, boolean hasNextPage) {
+            this.media = media;
+            this.currentPage = currentPage;
+            this.lastPage = lastPage;
+            this.hasNextPage = hasNextPage;
+        }
+    }
+
     public List<Show> getFeed(String mode, int page) throws Exception {
+        return getFeedPage(mode, page).media;
+    }
+
+    public FeedPage getFeedPage(String mode, int page) throws Exception {
         String m = mode == null || mode.length() == 0 ? "trending" : mode;
-        JSONObject json = getJson("/api/feed?mode=" + enc(m) + "&page=" + page);
+        int requested = page < 1 ? 1 : page;
+        JSONObject json = getJson("/api/feed?mode=" + enc(m) + "&page=" + requested);
         List<Show> out = new ArrayList<Show>();
         JSONArray media = json.optJSONArray("media");
-        if (media == null) return out;
-        for (int i = 0; i < media.length(); i++) {
-            JSONObject item = media.optJSONObject(i);
-            if (item != null) out.add(Show.fromFeedItem(item));
+        if (media != null) {
+            for (int i = 0; i < media.length(); i++) {
+                JSONObject item = media.optJSONObject(i);
+                if (item != null) out.add(Show.fromFeedItem(item));
+            }
         }
-        return out;
+        JSONObject info = json.optJSONObject("pageInfo");
+        int current = requested;
+        int last = 0;
+        boolean hasNext = out.size() >= 24;
+        if (info != null) {
+            current = info.optInt("currentPage", requested);
+            last = info.optInt("lastPage", 0);
+            hasNext = info.optBoolean("hasNextPage", last > 0 && current < last);
+        }
+        return new FeedPage(out, current, last, hasNext);
     }
 
     public JSONObject getDetails(int id, int ep) throws Exception {

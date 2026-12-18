@@ -52,6 +52,13 @@ public class MainActivity extends Activity {
     /** Incremented at the start of each loadFeed so a stale page load is ignored. */
     volatile int feedSeq;
     final List<Button> modeButtons = new ArrayList<Button>();
+    LinearLayout pagerRow;
+    Button prevPageBtn;
+    Button nextPageBtn;
+    TextView pageLabel;
+    int currentPage = 1;
+    int lastPage = 0;
+    boolean hasNextPage = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -156,6 +163,10 @@ public class MainActivity extends Activity {
                     focusCurrentTab();
                     return true;
                 }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && isLastGridRow() && pagerVisible()) {
+                    focusPager();
+                    return true;
+                }
                 if (keyCode == KeyEvent.KEYCODE_BACK) {
                     focusCurrentTab();
                     return true;
@@ -165,6 +176,32 @@ public class MainActivity extends Activity {
         });
         root.addView(grid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        pagerRow = new LinearLayout(this);
+        pagerRow.setOrientation(LinearLayout.HORIZONTAL);
+        pagerRow.setGravity(Gravity.CENTER);
+        pagerRow.setPadding(0, dp(8), 0, 0);
+        prevPageBtn = modeButton("← Prev", false);
+        nextPageBtn = modeButton("Next →", false);
+        pageLabel = new TextView(this);
+        pageLabel.setTextColor(MUTED);
+        pageLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        pageLabel.setPadding(dp(16), 0, dp(16), 0);
+        pageLabel.setGravity(Gravity.CENTER);
+        prevPageBtn.setId(View.generateViewId());
+        nextPageBtn.setId(View.generateViewId());
+        prevPageBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { goToPage(currentPage - 1); }
+        });
+        nextPageBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { goToPage(currentPage + 1); }
+        });
+        pagerRow.addView(prevPageBtn);
+        pagerRow.addView(pageLabel);
+        pagerRow.addView(nextPageBtn);
+        root.addView(pagerRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        updatePager();
         setContentView(root);
 
         String token = TokenStore.read(this);
@@ -178,6 +215,9 @@ public class MainActivity extends Activity {
 
     void selectMode(String m) {
         mode = m;
+        currentPage = 1;
+        lastPage = 0;
+        hasNextPage = false;
         feedSeq++; // cancel any in-flight feed / page load for the previous tab
         for (int i = 0; i < modeButtons.size(); i++) {
             styleModeButton(modeButtons.get(i), MODES[i].equals(mode));
@@ -226,8 +266,9 @@ public class MainActivity extends Activity {
                     JSONObject health = api.getHealth();
                     final boolean ok = health.optBoolean("ok");
                     if (seq != feedSeq) return;
-                    final List<Show> list = "cached".equals(requested)
-                            ? loadCachedShows() : api.getFeed(requested, 1);
+                    final boolean cached = "cached".equals(requested);
+                    final ApiClient.FeedPage feedPage = cached ? null : api.getFeedPage(requested, currentPage);
+                    final List<Show> list = cached ? loadCachedShows() : feedPage.media;
                     if (seq != feedSeq) return;
                     runOnUiThread(new Runnable() {
                         public void run() {
@@ -235,8 +276,20 @@ public class MainActivity extends Activity {
                             shows.clear();
                             shows.addAll(list);
                             adapter.notifyDataSetChanged();
+                            if (cached) {
+                                lastPage = 1;
+                                hasNextPage = false;
+                            } else {
+                                currentPage = feedPage.currentPage;
+                                lastPage = feedPage.lastPage;
+                                hasNextPage = feedPage.hasNextPage;
+                            }
+                            updatePager();
+                            String pageBit = (!cached && (currentPage > 1 || hasNextPage || lastPage > 1))
+                                    ? ("  ·  page " + currentPage + (lastPage > 0 ? (" of " + lastPage) : ""))
+                                    : "";
                             statusView.setText((ok ? "API healthy" : "API not ok")
-                                    + "  ·  " + list.size() + " titles");
+                                    + "  ·  " + list.size() + " titles" + pageBit);
                             // Never steal focus from the tab bar (the always-true
                             // getChildCount() >= 0 check used to yank focus back to
                             // the Trending grid mid-navigation).
@@ -287,6 +340,54 @@ public class MainActivity extends Activity {
         return pos == AdapterView.INVALID_POSITION || pos < gridCols;
     }
 
+    boolean isLastGridRow() {
+        int count = shows.size();
+        if (count <= 0) return true;
+        int pos = grid.getSelectedItemPosition();
+        if (pos == AdapterView.INVALID_POSITION) return true;
+        int lastRowStart = ((count - 1) / gridCols) * gridCols;
+        return pos >= lastRowStart;
+    }
+
+    boolean pagerVisible() {
+        return pagerRow != null && pagerRow.getVisibility() == View.VISIBLE;
+    }
+
+    void goToPage(int page) {
+        if ("cached".equals(mode)) return;
+        if (page < 1) return;
+        if (lastPage > 0 && page > lastPage) return;
+        if (page == currentPage) return;
+        if (page > currentPage && !hasNextPage) return;
+        currentPage = page;
+        loadFeed();
+    }
+
+    void updatePager() {
+        if (pagerRow == null) return;
+        boolean show = !"cached".equals(mode) && (currentPage > 1 || hasNextPage || lastPage > 1);
+        pagerRow.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        pageLabel.setText(lastPage > 0 ? ("Page " + currentPage + " of " + lastPage) : ("Page " + currentPage));
+        prevPageBtn.setEnabled(currentPage > 1);
+        nextPageBtn.setEnabled(hasNextPage);
+        prevPageBtn.setFocusable(currentPage > 1);
+        nextPageBtn.setFocusable(hasNextPage);
+        styleModeButton(prevPageBtn, false);
+        styleModeButton(nextPageBtn, false);
+        grid.setNextFocusDownId(nextPageBtn.isFocusable() ? nextPageBtn.getId() : prevPageBtn.getId());
+        prevPageBtn.setNextFocusUpId(grid.getId());
+        nextPageBtn.setNextFocusUpId(grid.getId());
+        prevPageBtn.setNextFocusRightId(nextPageBtn.getId());
+        nextPageBtn.setNextFocusLeftId(prevPageBtn.getId());
+    }
+
+    void focusPager() {
+        if (!pagerVisible()) return;
+        if (nextPageBtn.isFocusable()) nextPageBtn.requestFocus();
+        else if (prevPageBtn.isFocusable()) prevPageBtn.requestFocus();
+    }
+
     void focusCurrentTab() {
         if (modeButtons.isEmpty()) return;
         int idx = currentModeIndex();
@@ -301,6 +402,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (pagerRow != null && (prevPageBtn.hasFocus() || nextPageBtn.hasFocus())) {
+            grid.requestFocus();
+            return;
+        }
         if (grid != null && grid.hasFocus()) {
             focusCurrentTab();
             return;

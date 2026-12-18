@@ -18,6 +18,7 @@ and this app will not replace the working wrapper.
 - [x] Cached-tab blank cover fix (commit 7326da8)
 - [x] Episode list when AniList omits the count (commit 1b9fe1d)
 - [x] Tab bar can be reached from the grid; tabs are switchable both ways
+- [x] Full-catalog pagination (Prev / Next) on Trending, Popular, Airing, and Top Rated
 - Stopped at: both follow-up fixes are committed on `release/animepulse-tv-apps`. The fixed APK was installed with `install -r`. On-TV UI verification of the two fixes was blocked: the TV could not reach the API (`patricks-tv` was offline on the tailnet; hotspot ICMP to 10.146.65.53 works but TCP 7888 times out, likely UFW on wlo1). After the failed Cached load, the Amazon launcher took the foreground, so no further keypresses were sent.
 
 ## Token handling (do not print, do not commit)

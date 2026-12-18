@@ -530,13 +530,14 @@ function pinWindowToDisplay(monitorId, mode = 'full', side = 'left') {
   let targetX = target.x;
   let targetY = target.y;
   let targetW = target.width;
-  let targetH = Math.max(400, target.height - 35); // Keep MATE panel visible
+  let targetH = target.height;
+  const wantMaximize = mode === 'full';
 
   if (mode === 'full') {
     targetX = target.x;
     targetY = target.y;
     targetW = target.width;
-    targetH = Math.max(400, target.height - 35);
+    targetH = target.height;
   } else if (mode === 'partial' || mode === 'half') {
     targetW = Math.round(target.width / 2);
     targetH = Math.max(400, target.height - 35);
@@ -555,13 +556,15 @@ function pinWindowToDisplay(monitorId, mode = 'full', side = 'left') {
       winId = execSync('DISPLAY=:0 xdotool search --name "AnimePulse" 2>/dev/null | tail -n 1', { encoding: 'utf8' }).trim();
     } catch {}
 
+    const wmctrlTarget = winId ? `-i -r ${winId}` : '-r "AnimePulse"';
+    // Compact / partial must leave maximized state so the requested geometry can apply.
+    execSync(`DISPLAY=:0 wmctrl ${wmctrlTarget} -b remove,maximized_vert,maximized_horz,fullscreen 2>/dev/null`, { stdio: 'ignore' });
+    execSync(`DISPLAY=:0 wmctrl ${wmctrlTarget} -e 0,${targetX},${targetY},${targetW},${targetH} 2>/dev/null`, { stdio: 'ignore' });
+    if (wantMaximize) {
+      execSync(`DISPLAY=:0 wmctrl ${wmctrlTarget} -b add,maximized_vert,maximized_horz 2>/dev/null`, { stdio: 'ignore' });
+    }
     if (winId) {
-      execSync(`DISPLAY=:0 wmctrl -i -r ${winId} -b remove,maximized_vert,maximized_horz,fullscreen 2>/dev/null`, { stdio: 'ignore' });
-      execSync(`DISPLAY=:0 wmctrl -i -r ${winId} -e 0,${targetX},${targetY},${targetW},${targetH} 2>/dev/null`, { stdio: 'ignore' });
       execSync(`DISPLAY=:0 xdotool windowactivate ${winId} 2>/dev/null`, { stdio: 'ignore' });
-    } else {
-      execSync('DISPLAY=:0 wmctrl -r "AnimePulse" -b remove,maximized_vert,maximized_horz,fullscreen 2>/dev/null', { stdio: 'ignore' });
-      execSync(`DISPLAY=:0 wmctrl -r "AnimePulse" -e 0,${targetX},${targetY},${targetW},${targetH} 2>/dev/null`, { stdio: 'ignore' });
     }
 
     return {

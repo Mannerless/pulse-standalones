@@ -8,6 +8,9 @@ Fullscreen Android TV / Fire TV WebView wrapper for Anime Pulse.
 - Loads `http://100.118.77.78:7888/` (laptop Tailscale address)
 - Forces a 1920 CSS-px viewport so the existing TV-mode layout shows many cover columns
   (Fire TV density 320 would otherwise be a 960x540 CSS viewport, which only fits 3 columns)
+- HTML5 video fullscreen uses `WebChromeClient.onShowCustomView` / `onHideCustomView`
+- Remote Back exits custom-view fullscreen first, then asks the page to close overlays
+  (downloads player, theater, modals) before leaving the app
 
 ## Token handling (do not print, do not commit)
 
